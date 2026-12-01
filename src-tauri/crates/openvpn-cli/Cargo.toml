@@ -1,6 +1,6 @@
 [package]
 name = "openvpn-cli"
-version = "0.2.5"
+version = "0.3.0"
 description = "Command-line client for OpenVPN GUI profiles and the openvpn-gui-daemon session."
 license = "MIT"
 edition = "2021"

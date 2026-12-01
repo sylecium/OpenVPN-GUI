@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-01
+
+### Added
+- **CLI**: `openvpn-cli` ships with the packages and `npm run daemon:install`. It shares the GUI profile catalog and controls the daemon session (list, add, remove, rename, label, connect, disconnect, status).
+
 ## [0.2.5] - 2026-06-02
 
 ### Changed
