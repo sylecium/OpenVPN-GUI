@@ -3,9 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use openvpn_ipc::{
-    Command, RequestEnvelope, ResponseEnvelope, ResponsePayload, DEFAULT_SOCKET_PATH,
-};
+use crate::{Command, RequestEnvelope, ResponseEnvelope, ResponsePayload, DEFAULT_SOCKET_PATH};
 
 pub fn send_command(command: Command) -> Result<ResponsePayload, String> {
     let mut stream = UnixStream::connect(DEFAULT_SOCKET_PATH)
@@ -30,19 +28,17 @@ pub fn send_command(command: Command) -> Result<ResponsePayload, String> {
 
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    reader
-        .read_line(&mut line)
-        .map_err(|error| {
-            if matches!(
-                error.kind(),
-                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-            ) {
-                "timeout lecture reponse daemon (45s): le service ne repond pas ou est bloque"
-                    .to_string()
-            } else {
-                format!("cannot read daemon response: {error}")
-            }
-        })?;
+    reader.read_line(&mut line).map_err(|error| {
+        if matches!(
+            error.kind(),
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+        ) {
+            "timeout lecture reponse daemon (45s): le service ne repond pas ou est bloque"
+                .to_string()
+        } else {
+            format!("cannot read daemon response: {error}")
+        }
+    })?;
     if line.trim().is_empty() {
         return Err("empty daemon response".to_string());
     }

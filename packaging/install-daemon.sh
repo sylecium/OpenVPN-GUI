@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SERVICE_NAME="openvpn-gui-daemon.service"
 INSTALL_BIN="/usr/sbin/openvpn-gui-daemon"
+CLI_BIN="/usr/bin/openvpn-cli"
 CONFIG_DIR="/etc/openvpn-gui"
 CONFIG_PATH="${CONFIG_DIR}/daemon.toml"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
@@ -49,9 +50,10 @@ if ! CARGO_BIN="$(detect_cargo_for_user)"; then
 fi
 
 cd "${REPO_ROOT}/src-tauri"
-sudo -u "${TARGET_USER}" env PATH="$(dirname "${CARGO_BIN}"):${PATH}" cargo build --release -p openvpn-daemon
+sudo -u "${TARGET_USER}" env PATH="$(dirname "${CARGO_BIN}"):${PATH}" cargo build --release -p openvpn-daemon -p openvpn-cli
 
 sudo install -m 0755 "target/release/openvpn-daemon" "${INSTALL_BIN}"
+sudo install -m 0755 "target/release/openvpn-cli" "${CLI_BIN}"
 sudo install -d -m 0755 "${CONFIG_DIR}"
 
 if [[ -f "${CONFIG_PATH}" ]]; then
@@ -71,7 +73,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now "${SERVICE_NAME}"
 sudo systemctl restart "${SERVICE_NAME}"
 
-echo "Daemon installed and active."
+echo "Daemon and openvpn-cli installed."
+echo "CLI: ${CLI_BIN}"
 echo "Service: ${SERVICE_NAME}"
 echo "Authorized user (UID): ${TARGET_UID} (${TARGET_USER})"
 echo "Config: ${CONFIG_PATH}"

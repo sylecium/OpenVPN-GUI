@@ -11,7 +11,7 @@ OpenVPN GUI is a modern desktop application built with **Tauri 2** (TypeScript f
 
 ## Key Features
 
-- **Secure Profile Management**: Import and manage `.ovpn` profiles with custom display names and folder-based grouping.
+- **Secure Profile Management**: Import and manage `.ovpn` profiles with custom display names and folder-based grouping, from the GUI or `openvpn-cli`.
 - **Advanced Organization**: Support for **drag-and-drop** reordering of profiles and groups.
 - **Real-time Monitoring**: Live OpenVPN log streaming with integrated terminal controls and a premium status indicator.
 - **Collapsible Workspace**: Foldable logs and history sections to focus on what matters.
@@ -90,8 +90,8 @@ npm run daemon:install
 ```
 
 This script will:
-- Compile the `openvpn-daemon` in release mode.
-- Install the binary to `/usr/sbin/openvpn-gui-daemon`.
+- Compile `openvpn-daemon` and `openvpn-cli` in release mode.
+- Install the daemon to `/usr/sbin/openvpn-gui-daemon` and the CLI to `/usr/bin/openvpn-cli`.
 - Configure `/etc/openvpn-gui/daemon.toml` with your current **UID**.
 - Setup and start the **systemd** service.
 
@@ -99,6 +99,22 @@ To check the service status:
 ```bash
 npm run daemon:status
 ```
+
+## Command line
+
+`openvpn-cli` is installed with the package (`/usr/bin/openvpn-cli`) and by `npm run daemon:install`. It uses the same profile catalog as the GUI (`~/.config/openvpn-gui/recent.json`) and the same daemon socket for the session.
+
+```bash
+openvpn-cli list
+openvpn-cli add /path/to/profile.ovpn
+openvpn-cli label work --name "Office" --group "Work"
+openvpn-cli connect work
+openvpn-cli status
+openvpn-cli disconnect
+openvpn-cli remove work
+```
+
+`rename <id> <new-path>` renames or moves the `.ovpn` file and updates the catalog. An `<id>` is a catalog path, a display name, or a file name.
 
 ## Development
 
