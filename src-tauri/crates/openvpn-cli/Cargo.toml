@@ -1,0 +1,13 @@
+[package]
+name = "openvpn-cli"
+version = "0.2.5"
+description = "Command-line client for OpenVPN GUI profiles and the openvpn-gui-daemon session."
+license = "MIT"
+edition = "2021"
+
+[[bin]]
+name = "openvpn-cli"
+path = "src/main.rs"
+
+[dependencies]
+openvpn-ipc = { path = "../openvpn-ipc" }

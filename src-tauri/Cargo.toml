@@ -11,6 +11,7 @@ members = [
   ".",
   "crates/openvpn-ipc",
   "crates/openvpn-daemon",
+  "crates/openvpn-cli",
 ]
 resolver = "2"
 

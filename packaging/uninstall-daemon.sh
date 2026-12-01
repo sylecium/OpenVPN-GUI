@@ -3,6 +3,7 @@ set -euo pipefail
 
 SERVICE_NAME="openvpn-gui-daemon.service"
 INSTALL_BIN="/usr/sbin/openvpn-gui-daemon"
+CLI_BIN="/usr/bin/openvpn-cli"
 CONFIG_DIR="/etc/openvpn-gui"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
 RUNTIME_DIR="/run/openvpn-gui"
@@ -22,6 +23,11 @@ sudo systemctl daemon-reload
 echo "==> Removing daemon binary..."
 if [[ -f "${INSTALL_BIN}" ]]; then
   sudo rm -f "${INSTALL_BIN}"
+fi
+
+echo "==> Removing openvpn-cli..."
+if [[ -f "${CLI_BIN}" ]]; then
+  sudo rm -f "${CLI_BIN}"
 fi
 
 echo "==> Removing configuration directory..."

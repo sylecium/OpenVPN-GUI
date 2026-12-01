@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub mod client;
+pub mod session;
+pub mod store;
+
 pub const DEFAULT_SOCKET_PATH: &str = "/run/openvpn-gui/openvpn-gui.sock";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

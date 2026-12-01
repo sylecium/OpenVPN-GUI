@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build && cd src-tauri && cargo build --release -p openvpn-daemon",
+    "beforeBuildCommand": "npm run build && cd src-tauri && cargo build --release -p openvpn-daemon -p openvpn-cli",
     "frontendDist": "../dist",
     "removeUnusedCommands": true
   },
@@ -46,6 +46,7 @@
         "postRemoveScript": "../packaging/debian/postrm",
         "files": {
           "/usr/sbin/openvpn-gui-daemon": "target/release/openvpn-daemon",
+          "/usr/bin/openvpn-cli": "target/release/openvpn-cli",
           "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service"
         }
       },
@@ -55,6 +56,7 @@
         ],
         "files": {
           "/usr/sbin/openvpn-gui-daemon": "target/release/openvpn-daemon",
+          "/usr/bin/openvpn-cli": "target/release/openvpn-cli",
           "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service"
         },
         "postInstallScript": "../packaging/rpm/post",
