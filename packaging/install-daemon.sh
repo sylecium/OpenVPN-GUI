@@ -9,8 +9,14 @@ CLI_BIN="/usr/bin/openvpn-cli"
 CONFIG_DIR="/etc/openvpn-gui"
 CONFIG_PATH="${CONFIG_DIR}/daemon.toml"
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}"
-TARGET_USER="${SUDO_USER:-$USER}"
-TARGET_UID="$(id -u "${TARGET_USER}")"
+# shellcheck source=detect-allowed-uid.sh
+. "${SCRIPT_DIR}/detect-allowed-uid.sh"
+TARGET_UID="$(detect_allowed_uid || true)"
+if [[ -z "${TARGET_UID}" ]]; then
+  echo "Error: cannot detect which user should control the VPN."
+  exit 1
+fi
+TARGET_USER="$(id -nu "${TARGET_UID}")"
 
 find_openvpn() {
   if command -v openvpn >/dev/null 2>&1; then
