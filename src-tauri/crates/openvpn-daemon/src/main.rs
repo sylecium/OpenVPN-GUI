@@ -218,6 +218,13 @@ fn parse_imported_uuid(output: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// True when the profile itself asks for a full tunnel.
+fn profile_redirects_gateway(profile: &str) -> bool {
+    profile
+        .lines()
+        .any(|line| line.split_whitespace().next() == Some("redirect-gateway"))
+}
+
 fn connection_is_active(uuid: &str) -> bool {
     nmcli(&["-g", "GENERAL.STATE", "connection", "show", "uuid", uuid])
         .is_ok_and(|state| state.trim() == "activated")
@@ -319,6 +326,19 @@ fn activate_and_follow(
         if guard.requested_disconnect {
             return Ok(());
         }
+    }
+
+    // NetworkManager makes a VPN the default route unless told otherwise, whereas a bare
+    // openvpn only does it when the profile asks for it with `redirect-gateway`.
+    // shortcut: a redirect-gateway pushed by the server alone is ignored, add it to the profile.
+    let full_tunnel = fs::read_to_string(profile_path)
+        .map_err(|error| format!("cannot read profile ({profile_path}): {error}"))
+        .map(|text| profile_redirects_gateway(&text))?;
+    if !full_tunnel {
+        nmcli(&[
+            "connection", "modify", "uuid", &uuid,
+            "ipv4.never-default", "yes", "ipv6.never-default", "yes",
+        ])?;
     }
 
     // Blocks until the connection is activated, fails, or is cancelled by `disconnect`.
@@ -516,7 +536,13 @@ fn load_config(path: &str) -> DaemonConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_imported_uuid;
+    use super::{parse_imported_uuid, profile_redirects_gateway};
+
+    #[test]
+    fn full_tunnel_only_when_the_profile_redirects_the_gateway() {
+        assert!(profile_redirects_gateway("client\nredirect-gateway def1\n"));
+        assert!(!profile_redirects_gateway("client\n# redirect-gateway def1\nroute 10.0.0.0\n"));
+    }
 
     #[test]
     fn uuid_is_read_from_import_output() {
