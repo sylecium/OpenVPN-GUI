@@ -13,21 +13,17 @@ import sys
 import tempfile
 
 
-def gh_json(args: list[str]) -> dict:
-    raw = subprocess.check_output(["gh", "api", *args])
-    return json.loads(raw)
-
-
 def main() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     tag = os.environ["GITHUB_REF_NAME"]
-    release = gh_json([f"repos/{repo}/releases/tags/{tag}"])
+    # `releases/tags/<tag>` returns 404 for a draft, `gh release view` finds it.
+    raw = subprocess.check_output(
+        ["gh", "release", "view", tag, "--repo", repo, "--json", "assets"]
+    )
     names_by_url: dict[str, str] = {}
-    for asset in release["assets"]:
-        name = asset["name"]
-        names_by_url[asset["url"]] = name
-        names_by_url[asset.get("browser_download_url", "")] = name
-        names_by_url[f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}"] = name
+    for asset in json.loads(raw)["assets"]:
+        names_by_url[asset["apiUrl"]] = asset["name"]
+        names_by_url[asset["url"]] = asset["name"]
 
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.check_call(
