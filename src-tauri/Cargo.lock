@@ -2550,14 +2550,14 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "openvpn-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "openvpn-ipc",
 ]
 
 [[package]]
 name = "openvpn-daemon"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "libc",
  "openvpn-ipc",
@@ -2568,7 +2568,7 @@ dependencies = [
 
 [[package]]
 name = "openvpn-gui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "openvpn-ipc",
  "serde",
@@ -2583,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "openvpn-ipc"
-version = "0.2.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",

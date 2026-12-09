@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-09
+
+### Changed
+- **GNOME integration**: the daemon now imports the selected profile into NetworkManager and activates it with `nmcli`, so the session is listed as a VPN in the GNOME menu and can be turned off from there. OpenVPN logs are read from the journal (`nm-openvpn`).
+- **Dependencies**: packages now require the NetworkManager OpenVPN plugin (`network-manager-openvpn` / `NetworkManager-openvpn`).
+- **Daemon**: the `openvpn_binary` and `extra_args` settings are no longer used, and the systemd unit no longer sets `ProtectHome` so profile certificates can be extracted.
+
+### Fixed
+- **Packaging**: `allowed_uid` is detected from the installing user (`SUDO_USER`, `PKEXEC_UID`, terminal login, or the active graphical session), so domain accounts with a high UID are no longer replaced by the first local user.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added
@@ -29,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Declared permissions for all custom application commands in `src-tauri/permissions/app-commands.toml` and linked them to `capabilities/default.json` to ensure functionality is retained when stripping unused commands.
 
 ## [0.2.2] - 2026-05-07
+
 
 ### Fixed
 - **Bitrate display always visible when connected**: the RX/TX speed indicators previously flickered or showed `—` because only the instantaneous delta between two consecutive samples was displayed. A first polling cycle produced no measurable delta, leaving the field blank. Fixed by introducing an Exponentially Weighted Moving Average (EWMA, α = 0.4) stored in the session state. The smoothed value is initialised to `0 B/s` on the very first connected sample (instead of `—`), then updated each cycle. This ensures the bitrate is always readable and stable, with no blank flicker between cycles.
@@ -72,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Increased height of the log terminal to 480px for better visibility.
 - Unified terminal UI: the log header and body are now seamlessly integrated into a single card component.
 
+
 ### Fixed
 - Profile Renaming: Fixed a bug where renaming a profile moved the file to the app's working directory. Files now stay in their original folders.
 - Profile UI Sync: Fixed an issue where selecting a profile from the sidebar didn't update the main title correctly.
@@ -88,6 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Relocated app version display to the sidebar header for better visibility.
 - Enhanced brand layout styling with improved typography and spacing.
 
+
 ### Fixed
 - Corrected process plugin permission name in `tauri.conf.json`.
 
@@ -97,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Auto-update support via `tauri-plugin-updater`.
 - New update UI with banner and progress bar.
 - MIT License.
+
 
 ### Fixed
 - Packaging: Corrected RPM and Debian script keys for Tauri 2 compatibility.
