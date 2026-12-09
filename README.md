@@ -39,15 +39,16 @@ The application is split into three main components to ensure privilege separati
 
 1. **Frontend**: A lightweight TypeScript interface running inside the Tauri WebView.
 2. **Tauri Core**: Orchestrates the UI window and acts as a bridge for the Unix socket communication.
-3. **System Daemon**: A dedicated Rust service that manages OpenVPN processes and requires administrative rights for network configuration.
+3. **System Daemon**: A dedicated Rust service that imports the selected `.ovpn` profile into **NetworkManager** and activates it, so the session shows up as a VPN in the GNOME menu (and in `nmcli`). It requires administrative rights for network configuration. OpenVPN logs are read from the journal (`nm-openvpn`).
 
 ## Security Model
 
-The `openvpn-gui-daemon` uses `SO_PEERCRED` to verify the identity of the connecting user. Only the user specified in the configuration (`allowed_uid`) can control the VPN. The systemd unit is hardened with `ProtectHome=read-only` to allow access to configuration files while protecting user data.
+The `openvpn-gui-daemon` uses `SO_PEERCRED` to verify the identity of the connecting user. Only the user specified in the configuration (`allowed_uid`) can control the VPN. Home directories stay writable for the daemon because NetworkManager's importer extracts inline certificates next to the profile.
 
 ## Prerequisites
 
 - **OpenVPN v2.x** (v3 is not currently supported)
+- **NetworkManager** with its OpenVPN plugin (`network-manager-openvpn` on Debian/Ubuntu, `NetworkManager-openvpn` on Fedora)
 - **Rust** toolchain (for building from source)
 - **Node.js** and **npm** (for frontend development)
 - **Systemd**-based Linux distribution
@@ -71,7 +72,7 @@ Download the `.rpm` package and install it using `dnf`:
 sudo dnf install ./openvpn-gui-0.1.3-1.x86_64.rpm
 ```
 
-> **Note**: The packages automatically handle the installation of the `openvpn-gui-daemon` binary, the systemd service configuration, and the initial setup of the communication socket.
+> **Note**: The packages automatically handle the installation of the `openvpn-gui-daemon` binary, the systemd service configuration, and the initial setup of the communication socket. On install and upgrade, `allowed_uid` is set from the user who launches the installation (`SUDO_USER`, `PKEXEC_UID`, or the terminal login). When those are missing, the active graphical session is used, so a domain account is not replaced by the first local user in `/etc/passwd`.
 
 ### 2. Building from Source (Advanced)
 

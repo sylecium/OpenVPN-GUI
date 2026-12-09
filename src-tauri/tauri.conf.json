@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "openvpn-gui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "openvpn-gui",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -39,7 +39,8 @@
     "linux": {
       "deb": {
         "depends": [
-          "openvpn"
+          "openvpn",
+          "network-manager-openvpn"
         ],
         "postInstallScript": "../packaging/debian/postinst",
         "preRemoveScript": "../packaging/debian/prerm",
@@ -47,17 +48,20 @@
         "files": {
           "/usr/sbin/openvpn-gui-daemon": "target/release/openvpn-daemon",
           "/usr/bin/openvpn-cli": "target/release/openvpn-cli",
-          "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service"
+          "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service",
+          "/usr/share/openvpn-gui/detect-allowed-uid.sh": "../packaging/detect-allowed-uid.sh"
         }
       },
       "rpm": {
         "depends": [
-          "openvpn"
+          "openvpn",
+          "NetworkManager-openvpn"
         ],
         "files": {
           "/usr/sbin/openvpn-gui-daemon": "target/release/openvpn-daemon",
           "/usr/bin/openvpn-cli": "target/release/openvpn-cli",
-          "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service"
+          "/etc/systemd/system/openvpn-gui-daemon.service": "../systemd/openvpn-gui-daemon.service",
+          "/usr/share/openvpn-gui/detect-allowed-uid.sh": "../packaging/detect-allowed-uid.sh"
         },
         "postInstallScript": "../packaging/rpm/post",
         "preRemoveScript": "../packaging/rpm/preun",
