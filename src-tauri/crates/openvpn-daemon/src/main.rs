@@ -4,7 +4,6 @@ use std::net::Shutdown;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::sync::{Arc, Mutex};
@@ -12,21 +11,18 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use openvpn_ipc::{
-    parse_status_from_log_line, Command, LogEntry, LogLevel, RequestEnvelope, ResponseEnvelope,
-    ResponsePayload, VpnStatus, DEFAULT_SOCKET_PATH,
+    Command, LogEntry, LogLevel, RequestEnvelope, ResponseEnvelope, ResponsePayload, VpnStatus,
+    DEFAULT_SOCKET_PATH,
 };
 use serde::Deserialize;
 
 const DEFAULT_CONFIG_PATH: &str = "/etc/openvpn-gui/daemon.toml";
 const DEFAULT_MAX_LOGS: usize = 400;
 
-
 #[derive(Debug, Clone)]
 struct DaemonConfig {
     socket_path: String,
     allowed_uid: u32,
-    openvpn_binary: String,
-    extra_args: Vec<String>,
     max_logs: usize,
 }
 
@@ -35,8 +31,6 @@ impl Default for DaemonConfig {
         Self {
             socket_path: DEFAULT_SOCKET_PATH.to_string(),
             allowed_uid: 1000,
-            openvpn_binary: "openvpn".to_string(),
-            extra_args: Vec::new(),
             max_logs: DEFAULT_MAX_LOGS,
         }
     }
@@ -46,15 +40,16 @@ impl Default for DaemonConfig {
 struct DaemonConfigFile {
     socket_path: Option<String>,
     allowed_uid: Option<u32>,
-    openvpn_binary: Option<String>,
-    extra_args: Option<Vec<String>>,
     max_logs: Option<usize>,
 }
 
 #[derive(Debug)]
 struct DaemonState {
     status: VpnStatus,
+    /// `Some` for the whole lifetime of a session, from the connect request to the cleanup.
     active_profile: Option<String>,
+    /// UUID of the NetworkManager connection imported for the current session.
+    connection_uuid: Option<String>,
     logs: Vec<LogEntry>,
     requested_disconnect: bool,
 }
@@ -64,6 +59,7 @@ impl DaemonState {
         Self {
             status: VpnStatus::Idle,
             active_profile: None,
+            connection_uuid: None,
             logs: Vec::new(),
             requested_disconnect: false,
         }
@@ -94,7 +90,6 @@ fn run(config: DaemonConfig) -> Result<(), String> {
         .map_err(|error| format!("cannot set socket permissions: {error}"))?;
 
     let state = Arc::new(Mutex::new(DaemonState::new()));
-    let child_handle: Arc<Mutex<Option<Arc<Mutex<Child>>>>> = Arc::new(Mutex::new(None));
     let config = Arc::new(config);
 
     for incoming in listener.incoming() {
@@ -102,9 +97,8 @@ fn run(config: DaemonConfig) -> Result<(), String> {
             Ok(stream) => {
                 let config_ref = Arc::clone(&config);
                 let state_ref = Arc::clone(&state);
-                let child_ref = Arc::clone(&child_handle);
                 thread::spawn(move || {
-                    let _ = handle_connection(stream, config_ref, state_ref, child_ref);
+                    let _ = handle_connection(stream, config_ref, state_ref);
                 });
             }
             Err(error) => {
@@ -135,7 +129,6 @@ fn handle_connection(
     mut stream: UnixStream,
     config: Arc<DaemonConfig>,
     state: Arc<Mutex<DaemonState>>,
-    child_handle: Arc<Mutex<Option<Arc<Mutex<Child>>>>>,
 ) -> Result<(), String> {
     let peer_uid = extract_peer_uid(&stream)?;
     let request = read_request(&mut stream)?;
@@ -152,10 +145,8 @@ fn handle_connection(
     }
 
     let payload = match request.command {
-        Command::Connect { profile_path } => {
-            connect_vpn(&profile_path, &config, &state, &child_handle)
-        }
-        Command::Disconnect => disconnect_vpn(&state, &child_handle),
+        Command::Connect { profile_path } => connect_vpn(&profile_path, &config, &state),
+        Command::Disconnect => disconnect_vpn(&state),
         Command::Status => status_payload(&state),
         Command::GetLogs { since, limit } => logs_payload(&state, since, limit),
     };
@@ -194,50 +185,48 @@ fn write_response(stream: &mut UnixStream, response: &ResponseEnvelope) -> Resul
         .map_err(|error| format!("cannot flush response: {error}"))
 }
 
-fn terminate_openvpn_child(child: &mut Child) -> std::io::Result<()> {
-    let pid = child.id() as libc::pid_t;
-    if pid > 0 {
-        unsafe {
-            // Send SIGINT to the process group to trigger a clean shutdown
-            libc::kill(-pid, libc::SIGINT);
-        }
-        
-        // Wait up to 2 seconds for a graceful exit
-        for _ in 0..20 {
-            if let Ok(Some(_)) = child.try_wait() {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-
-        unsafe {
-            // If still alive, send SIGTERM to the process group
-            libc::kill(-pid, libc::SIGTERM);
-        }
-        
-        // Wait up to 2 more seconds
-        for _ in 0..20 {
-            if let Ok(Some(_)) = child.try_wait() {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        
-        unsafe {
-            // Force kill the entire process group if it's still hanging around
-            libc::kill(-pid, libc::SIGKILL);
-        }
+/// Runs `nmcli` with a fixed locale so its output can be parsed.
+fn nmcli(args: &[&str]) -> Result<String, String> {
+    let output = ProcessCommand::new("nmcli")
+        .env("LC_ALL", "C")
+        .args(args)
+        .output()
+        .map_err(|error| format!("cannot run nmcli: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(format!(
+            "nmcli {} failed: {}",
+            args.iter().take(2).copied().collect::<Vec<_>>().join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
     }
-    // Fallback to ensure the std::process::Child state is updated
-    let _ = child.kill();
-    child.wait().map(|_| ())
+}
+
+/// Extracts the UUID from `Connection 'name' (uuid) successfully added.`
+fn parse_imported_uuid(output: &str) -> Option<String> {
+    output
+        .split('(')
+        .skip(1)
+        .filter_map(|part| part.split(')').next())
+        .find(|candidate| {
+            candidate.len() == 36
+                && candidate
+                    .char_indices()
+                    .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) == (c == '-') && (c == '-' || c.is_ascii_hexdigit()))
+        })
+        .map(str::to_string)
+}
+
+fn connection_is_active(uuid: &str) -> bool {
+    nmcli(&["-g", "GENERAL.STATE", "connection", "show", "uuid", uuid])
+        .is_ok_and(|state| state.trim() == "activated")
 }
 
 fn connect_vpn(
     profile_path: &str,
     config: &DaemonConfig,
     state: &Arc<Mutex<DaemonState>>,
-    child_handle: &Arc<Mutex<Option<Arc<Mutex<Child>>>>>,
 ) -> ResponsePayload {
     match fs::metadata(profile_path) {
         Ok(meta) if meta.is_file() => {}
@@ -253,123 +242,166 @@ fn connect_vpn(
         }
     }
 
-    let mut child_slot = match child_handle.lock() {
-        Ok(guard) => guard,
-        Err(_) => {
-            return ResponsePayload::Error {
-                message: "daemon lock poisoned".to_string(),
-            }
-        }
-    };
-    if child_slot.is_some() {
-        return ResponsePayload::Error {
-            message: "a vpn session is already running".to_string(),
-        };
-    }
-
-    let mut cmd = ProcessCommand::new(&config.openvpn_binary);
-    cmd.arg("--config")
-        .arg(profile_path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for arg in &config.extra_args {
-        cmd.arg(arg);
-    }
-
-    // Isolate the process in its own process group so we can signal it correctly
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setpgid(0, 0);
-            Ok(())
-        });
-    }
-
-    let mut child = match cmd.spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            return ResponsePayload::Error {
-                message: format!("cannot start openvpn: {error}"),
-            }
-        }
-    };
-
-    if let Ok(mut state_guard) = state.lock() {
-        state_guard.status = VpnStatus::Connecting;
-        state_guard.active_profile = Some(profile_path.to_string());
-        state_guard.requested_disconnect = false;
-    }
-
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let child_arc = Arc::new(Mutex::new(child));
-
-    if let Some(stdout_pipe) = stdout {
-        let state_ref = Arc::clone(state);
-        let max_logs = config.max_logs;
-        thread::spawn(move || stream_logs(stdout_pipe, state_ref, max_logs, LogLevel::Info));
-    }
-    if let Some(stderr_pipe) = stderr {
-        let state_ref = Arc::clone(state);
-        let max_logs = config.max_logs;
-        thread::spawn(move || stream_logs(stderr_pipe, state_ref, max_logs, LogLevel::Warn));
-    }
-
     {
-        let state_ref = Arc::clone(state);
-        let child_ref = Arc::clone(&child_arc);
-        let child_slot_ref = Arc::clone(child_handle);
-        thread::spawn(move || watch_child(state_ref, child_slot_ref, child_ref));
+        let mut guard = match state.lock() {
+            Ok(guard) => guard,
+            Err(_) => {
+                return ResponsePayload::Error {
+                    message: "daemon lock poisoned".to_string(),
+                }
+            }
+        };
+        if guard.active_profile.is_some() {
+            return ResponsePayload::Error {
+                message: "a vpn session is already running".to_string(),
+            };
+        }
+        guard.status = VpnStatus::Connecting;
+        guard.active_profile = Some(profile_path.to_string());
+        guard.connection_uuid = None;
+        guard.requested_disconnect = false;
     }
 
-    *child_slot = Some(child_arc);
+    let state_ref = Arc::clone(state);
+    let profile = profile_path.to_string();
+    let max_logs = config.max_logs;
+    thread::spawn(move || run_session(&profile, &state_ref, max_logs));
+
     ResponsePayload::Ack {
         message: "connection started".to_string(),
     }
 }
 
-fn disconnect_vpn(
+/// Imports the profile into NetworkManager (so GNOME lists it as a VPN), activates it,
+/// then follows it until it goes down. The temporary connection is deleted afterwards.
+fn run_session(profile_path: &str, state: &Arc<Mutex<DaemonState>>, max_logs: usize) {
+    // Started before the activation so the first lines of nm-openvpn are not missed.
+    let mut journal = spawn_journal_follower(state, max_logs);
+
+    let result = activate_and_follow(profile_path, state, max_logs);
+    if let Err(message) = &result {
+        log_line(state, max_logs, LogLevel::Error, message.clone());
+    }
+
+    let uuid = state.lock().ok().and_then(|mut guard| guard.connection_uuid.take());
+    if let Some(uuid) = uuid {
+        if let Err(error) = nmcli(&["connection", "delete", "uuid", &uuid]) {
+            log_line(state, max_logs, LogLevel::Warn, error);
+        }
+    }
+    if let Some(child) = journal.as_mut() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    if let Ok(mut guard) = state.lock() {
+        guard.status = if result.is_ok() || guard.requested_disconnect {
+            VpnStatus::Idle
+        } else {
+            VpnStatus::Error
+        };
+        guard.requested_disconnect = false;
+        guard.active_profile = None;
+    }
+}
+
+fn activate_and_follow(
+    profile_path: &str,
     state: &Arc<Mutex<DaemonState>>,
-    child_handle: &Arc<Mutex<Option<Arc<Mutex<Child>>>>>,
-) -> ResponsePayload {
-    let taken = match child_handle.lock() {
-        Ok(mut slot) => slot.take(),
+    max_logs: usize,
+) -> Result<(), String> {
+    let imported = nmcli(&["connection", "import", "type", "openvpn", "file", profile_path])?;
+    let uuid = parse_imported_uuid(&imported)
+        .ok_or_else(|| format!("cannot read connection uuid from: {}", imported.trim()))?;
+    {
+        let mut guard = state.lock().map_err(|_| "daemon lock poisoned".to_string())?;
+        guard.connection_uuid = Some(uuid.clone());
+        if guard.requested_disconnect {
+            return Ok(());
+        }
+    }
+
+    // Blocks until the connection is activated, fails, or is cancelled by `disconnect`.
+    nmcli(&["connection", "up", "uuid", &uuid])?;
+    if let Ok(mut guard) = state.lock() {
+        guard.status = VpnStatus::Connected;
+    }
+
+    while connection_is_active(&uuid) {
+        thread::sleep(Duration::from_secs(1));
+    }
+    log_line(
+        state,
+        max_logs,
+        LogLevel::Info,
+        "connection deactivated".to_string(),
+    );
+    Ok(())
+}
+
+/// Follows the openvpn output of NetworkManager's plugin, which only exists in the journal.
+fn spawn_journal_follower(state: &Arc<Mutex<DaemonState>>, max_logs: usize) -> Option<Child> {
+    let spawned = ProcessCommand::new("journalctl")
+        .args(["--follow", "--lines=0", "--output=cat", "--identifier=nm-openvpn"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    match spawned {
+        Ok(mut child) => {
+            if let Some(pipe) = child.stdout.take() {
+                let state_ref = Arc::clone(state);
+                thread::spawn(move || stream_logs(pipe, state_ref, max_logs));
+            }
+            Some(child)
+        }
+        Err(error) => {
+            log_line(
+                state,
+                max_logs,
+                LogLevel::Warn,
+                format!("openvpn logs unavailable (journalctl): {error}"),
+            );
+            None
+        }
+    }
+}
+
+fn disconnect_vpn(state: &Arc<Mutex<DaemonState>>) -> ResponsePayload {
+    let uuid = match state.lock() {
+        Ok(mut guard) if guard.active_profile.is_some() => {
+            guard.requested_disconnect = true;
+            guard.connection_uuid.clone()
+        }
+        Ok(_) => {
+            return ResponsePayload::Ack {
+                message: "no active connection".to_string(),
+            }
+        }
         Err(_) => {
             return ResponsePayload::Error {
                 message: "daemon lock poisoned".to_string(),
-            };
+            }
         }
     };
 
-    match taken {
-        Some(child_arc) => {
-            if let Ok(mut state_guard) = state.lock() {
-                state_guard.requested_disconnect = true;
-            }
-
-            let mut child = match child_arc.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-
-            match terminate_openvpn_child(&mut child) {
-                Ok(()) => ResponsePayload::Ack {
-                    message: "disconnect signal sent".to_string(),
-                },
-                Err(error) => {
-                    if let Ok(mut slot) = child_handle.lock() {
-                        if slot.is_none() {
-                            *slot = Some(Arc::clone(&child_arc));
-                        }
-                    }
-                    ResponsePayload::Error {
-                        message: format!("cannot stop openvpn: {error}"),
-                    }
-                }
-            }
+    if let Some(uuid) = uuid {
+        if let Err(message) = nmcli(&["connection", "down", "uuid", &uuid]) {
+            return ResponsePayload::Error { message };
         }
-        None => ResponsePayload::Ack {
-            message: "no active connection".to_string(),
-        },
+    }
+
+    // Wait for the session thread to clean up, so a following connect is not refused.
+    for _ in 0..50 {
+        let finished = state
+            .lock()
+            .map_or(true, |guard| guard.active_profile.is_none());
+        if finished {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    ResponsePayload::Ack {
+        message: "disconnected".to_string(),
     }
 }
 
@@ -403,31 +435,26 @@ fn logs_payload(state: &Arc<Mutex<DaemonState>>, since: usize, limit: usize) -> 
     }
 }
 
-fn stream_logs<R: std::io::Read>(
-    reader: R,
-    state: Arc<Mutex<DaemonState>>,
-    max_logs: usize,
-    default_level: LogLevel,
-) {
+fn stream_logs<R: std::io::Read>(reader: R, state: Arc<Mutex<DaemonState>>, max_logs: usize) {
     let mut buffered = BufReader::new(reader);
     let mut line = String::new();
     loop {
         line.clear();
         match buffered.read_line(&mut line) {
-            Ok(0) => break,
+            Ok(0) | Err(_) => break,
             Ok(_) => {
                 let text = line.trim_end().to_string();
-                if text.is_empty() {
-                    continue;
-                }
-                if let Ok(mut guard) = state.lock() {
-                    let status = parse_status_from_log_line(&text, guard.status);
-                    guard.status = status;
-                    push_log(&mut guard.logs, max_logs, default_level, text);
+                if !text.is_empty() {
+                    log_line(&state, max_logs, LogLevel::Info, text);
                 }
             }
-            Err(_) => break,
         }
+    }
+}
+
+fn log_line(state: &Arc<Mutex<DaemonState>>, max_logs: usize, level: LogLevel, message: String) {
+    if let Ok(mut guard) = state.lock() {
+        push_log(&mut guard.logs, max_logs, level, message);
     }
 }
 
@@ -443,59 +470,6 @@ fn push_log(logs: &mut Vec<LogEntry>, max_logs: usize, level: LogLevel, message:
     if logs.len() > max_logs {
         let overflow = logs.len() - max_logs;
         logs.drain(0..overflow);
-    }
-}
-
-fn watch_child(
-    state: Arc<Mutex<DaemonState>>,
-    child_slot: Arc<Mutex<Option<Arc<Mutex<Child>>>>>,
-    child_ref: Arc<Mutex<Child>>,
-) {
-    // Never keep the mutex during `wait()`: otherwise `disconnect` gets stuck on `kill()`.
-    let exit_result = loop {
-        let polled = {
-            let mut child = match child_ref.lock() {
-                Ok(c) => c,
-                Err(_) => return,
-            };
-            child.try_wait()
-        };
-
-        match polled {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => thread::sleep(Duration::from_millis(120)),
-            Err(error) => {
-                eprintln!("watch_child try_wait: {error}");
-                break None;
-            }
-        }
-    };
-
-    if let Ok(mut guard) = state.lock() {
-        match exit_result {
-            Some(status) => {
-                if guard.requested_disconnect {
-                    guard.status = VpnStatus::Idle;
-                } else if status.success() {
-                    guard.status = VpnStatus::Idle;
-                } else {
-                    guard.status = VpnStatus::Error;
-                }
-            }
-            None => {
-                guard.status = VpnStatus::Error;
-            }
-        }
-        guard.requested_disconnect = false;
-        guard.active_profile = None;
-    }
-    if let Ok(mut slot) = child_slot.lock() {
-        match slot.as_ref() {
-            Some(stored) if Arc::ptr_eq(stored, &child_ref) => {
-                slot.take();
-            }
-            _ => {}
-        }
     }
 }
 
@@ -532,16 +506,29 @@ fn load_config(path: &str) -> DaemonConfig {
             if let Some(allowed_uid) = file.allowed_uid {
                 config.allowed_uid = allowed_uid;
             }
-            if let Some(binary) = file.openvpn_binary {
-                config.openvpn_binary = binary;
-            }
-            if let Some(args) = file.extra_args {
-                config.extra_args = args;
-            }
             if let Some(max_logs) = file.max_logs {
                 config.max_logs = max_logs.max(50);
             }
         }
     }
     config
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_imported_uuid;
+
+    #[test]
+    fn uuid_is_read_from_import_output() {
+        let out = "Connection 'work' (715c6cd0-224b-4267-a76f-8e028c902aaf) successfully added.\n";
+        assert_eq!(
+            parse_imported_uuid(out).as_deref(),
+            Some("715c6cd0-224b-4267-a76f-8e028c902aaf")
+        );
+    }
+
+    #[test]
+    fn uuid_ignores_other_parentheses() {
+        assert_eq!(parse_imported_uuid("Connection 'a (b)' added"), None);
+    }
 }
