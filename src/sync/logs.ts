@@ -69,7 +69,6 @@ export async function refreshLogs(): Promise<void> {
 export function clearLogsView(): void {
   const panel = byId<HTMLElement>("logs");
   panel.textContent = "";
-  session.logsCursor = 0;
   const scrollParent = panel.closest(".terminal-body");
   if (scrollParent instanceof HTMLElement) {
     scrollParent.scrollTop = 0;

@@ -51,6 +51,8 @@ struct DaemonState {
     /// UUID of the NetworkManager connection imported for the current session.
     connection_uuid: Option<String>,
     logs: Vec<LogEntry>,
+    /// Entries trimmed from the front of `logs`; log cursors count them.
+    dropped_logs: usize,
     requested_disconnect: bool,
 }
 
@@ -61,6 +63,7 @@ impl DaemonState {
             active_profile: None,
             connection_uuid: None,
             logs: Vec::new(),
+            dropped_logs: 0,
             requested_disconnect: false,
         }
     }
@@ -440,13 +443,13 @@ fn status_payload(state: &Arc<Mutex<DaemonState>>) -> ResponsePayload {
 fn logs_payload(state: &Arc<Mutex<DaemonState>>, since: usize, limit: usize) -> ResponsePayload {
     match state.lock() {
         Ok(guard) => {
-            let safe_since = since.min(guard.logs.len());
+            let start = since.saturating_sub(guard.dropped_logs).min(guard.logs.len());
             let max = if limit == 0 { 200 } else { limit };
-            let end = (safe_since + max).min(guard.logs.len());
-            let entries = guard.logs[safe_since..end].to_vec();
+            let end = start.saturating_add(max).min(guard.logs.len());
+            let entries = guard.logs[start..end].to_vec();
             ResponsePayload::Logs {
                 entries,
-                next_cursor: end,
+                next_cursor: guard.dropped_logs + end,
             }
         }
         Err(_) => ResponsePayload::Error {
@@ -474,22 +477,23 @@ fn stream_logs<R: std::io::Read>(reader: R, state: Arc<Mutex<DaemonState>>, max_
 
 fn log_line(state: &Arc<Mutex<DaemonState>>, max_logs: usize, level: LogLevel, message: String) {
     if let Ok(mut guard) = state.lock() {
-        push_log(&mut guard.logs, max_logs, level, message);
+        push_log(&mut guard, max_logs, level, message);
     }
 }
 
-fn push_log(logs: &mut Vec<LogEntry>, max_logs: usize, level: LogLevel, message: String) {
+fn push_log(state: &mut DaemonState, max_logs: usize, level: LogLevel, message: String) {
     let ts_unix_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0u64, |value| u64::try_from(value.as_millis()).unwrap_or(u64::MAX));
-    logs.push(LogEntry {
+    state.logs.push(LogEntry {
         ts_unix_ms,
         level,
         message,
     });
-    if logs.len() > max_logs {
-        let overflow = logs.len() - max_logs;
-        logs.drain(0..overflow);
+    if state.logs.len() > max_logs {
+        let overflow = state.logs.len() - max_logs;
+        state.logs.drain(0..overflow);
+        state.dropped_logs += overflow;
     }
 }
 
@@ -536,7 +540,31 @@ fn load_config(path: &str) -> DaemonConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_imported_uuid, profile_redirects_gateway};
+    use super::{
+        log_line, logs_payload, parse_imported_uuid, profile_redirects_gateway, DaemonState,
+    };
+    use openvpn_ipc::{LogLevel, ResponsePayload};
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn log_cursor_keeps_advancing_once_the_buffer_is_full() {
+        let state = Arc::new(Mutex::new(DaemonState::new()));
+        let push = |text: &str| log_line(&state, 2, LogLevel::Info, text.to_string());
+        let read = |since| match logs_payload(&state, since, 0) {
+            ResponsePayload::Logs { entries, next_cursor } => (
+                entries.into_iter().map(|e| e.message).collect::<Vec<_>>(),
+                next_cursor,
+            ),
+            other => panic!("unexpected payload: {other:?}"),
+        };
+
+        push("a");
+        push("b");
+        let (_, cursor) = read(0);
+        push("c");
+        assert_eq!(read(cursor), (vec!["c".to_string()], 3));
+        assert_eq!(read(3), (vec![], 3));
+    }
 
     #[test]
     fn full_tunnel_only_when_the_profile_redirects_the_gateway() {
