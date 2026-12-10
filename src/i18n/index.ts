@@ -97,6 +97,8 @@ const translations: Record<Language, Dictionary> = {
     "modal.settings.general": "General",
     "modal.settings.autoConnect": "Auto-connect on startup",
     "modal.settings.autoConnectDesc": "Automatically connect to the last used profile when the app starts.",
+    "modal.settings.profileBadges": "Show protocol and cipher",
+    "modal.settings.profileBadgesDesc": "Display them as badges below the profile path.",
     "modal.btn.close": "Close",
   },
   fr: {
@@ -193,6 +195,8 @@ const translations: Record<Language, Dictionary> = {
     "modal.settings.general": "Général",
     "modal.settings.autoConnect": "Connexion auto au démarrage",
     "modal.settings.autoConnectDesc": "Se connecter automatiquement au dernier profil utilisé au lancement.",
+    "modal.settings.profileBadges": "Afficher le protocole et le chiffrement",
+    "modal.settings.profileBadgesDesc": "Les afficher en badges sous le chemin du profil.",
     "modal.btn.close": "Fermer",
   },
 };
@@ -236,7 +240,7 @@ export function t(key: string, params?: Record<string, string>): string {
   return text;
 }
 
-export function applyTranslations(): void {
+function applyTranslations(): void {
   document.documentElement.lang = currentLang;
 
   const elements = document.querySelectorAll<HTMLElement>("[data-i18n]");

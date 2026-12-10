@@ -3,7 +3,7 @@ import * as settings from "../lib/settings";
 
 let onDocumentKeydown: ((event: KeyboardEvent) => void) | null = null;
 
-export function closeModal(): void {
+function closeModal(): void {
   const root = byId<HTMLElement>("settings-modal");
   root.classList.add("hidden");
   root.setAttribute("aria-hidden", "true");
@@ -13,11 +13,16 @@ export function closeModal(): void {
   }
 }
 
+function applyProfileBadges(visible: boolean): void {
+  byId<HTMLElement>("profile-badges").classList.toggle("hidden", !visible);
+}
+
 export function openSettingsModal(): void {
   // Sync UI with current settings before opening
   const current = settings.getSettings();
   const autoConnect = byId<HTMLInputElement>("setting-auto-connect");
   if (autoConnect) autoConnect.checked = current.autoConnect;
+  byId<HTMLInputElement>("setting-profile-badges").checked = current.showProfileBadges;
 
   const root = byId<HTMLElement>("settings-modal");
   root.classList.remove("hidden");
@@ -51,6 +56,13 @@ export function bindSettingsModal(): void {
   autoConnect.addEventListener("change", () => {
     settings.updateSetting("autoConnect", autoConnect.checked);
   });
+
+  const profileBadges = byId<HTMLInputElement>("setting-profile-badges");
+  profileBadges.addEventListener("change", () => {
+    settings.updateSetting("showProfileBadges", profileBadges.checked);
+    applyProfileBadges(profileBadges.checked);
+  });
+  applyProfileBadges(settings.getSettings().showProfileBadges);
 
   // Modal background click
   root.addEventListener("click", (event) => {

@@ -29,6 +29,11 @@ description = "Allows invoking the ovpn_remote_hint command"
 commands.allow = ["ovpn_remote_hint"]
 
 [[permission]]
+identifier = "allow-ovpn-profile-meta"
+description = "Allows invoking the ovpn_profile_meta command"
+commands.allow = ["ovpn_profile_meta"]
+
+[[permission]]
 identifier = "allow-recent-profiles"
 description = "Allows invoking the recent_profiles command"
 commands.allow = ["recent_profiles"]

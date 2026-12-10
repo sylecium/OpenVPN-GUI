@@ -171,6 +171,10 @@
                   </svg>
                   <span id="current-vpn-path">—</span>
                 </div>
+                <div id="profile-badges" class="profile-badges hidden">
+                  <span id="stat-protocol" class="profile-badge" data-i18n="stats.protocol" title="Protocol"></span>
+                  <span id="stat-cipher" class="profile-badge" data-i18n="stats.cipher" title="Cipher"></span>
+                </div>
               </div>
               <div class="header-actions">
                 <button
@@ -189,14 +193,6 @@
             </div>
 
             <div class="stats-grid" aria-label="Indicateurs de session">
-              <div class="stat-card">
-                <span class="stat-label" data-i18n="stats.protocol">Protocol</span>
-                <span id="stat-protocol" class="stat-value">—</span>
-              </div>
-              <div class="stat-card">
-                <span class="stat-label" data-i18n="stats.cipher">Cipher</span>
-                <span id="stat-cipher" class="stat-value">—</span>
-              </div>
               <div class="stat-card">
                 <span class="stat-label" data-i18n="stats.remote">Remote</span>
                 <span id="stat-remote" class="stat-value">—</span>
@@ -354,6 +350,18 @@
                 <div class="settings-row__action">
                   <label class="switch">
                     <input type="checkbox" id="setting-auto-connect">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row__info">
+                  <span class="settings-row__label" data-i18n="modal.settings.profileBadges">Show protocol and cipher</span>
+                  <span class="settings-row__desc" data-i18n="modal.settings.profileBadgesDesc">Display them as badges below the profile path.</span>
+                </div>
+                <div class="settings-row__action">
+                  <label class="switch">
+                    <input type="checkbox" id="setting-profile-badges">
                     <span class="slider"></span>
                   </label>
                 </div>

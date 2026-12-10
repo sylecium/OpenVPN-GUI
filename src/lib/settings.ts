@@ -1,5 +1,6 @@
 export interface AppSettings {
   autoConnect: boolean;
+  showProfileBadges: boolean;
 }
 
 const SETTINGS_KEY = "openvpn-gui-settings";
@@ -7,6 +8,7 @@ const LAST_PROFILE_KEY = "last-used-profile";
 
 const DEFAULT_SETTINGS: AppSettings = {
   autoConnect: false,
+  showProfileBadges: false,
 };
 
 export function getSettings(): AppSettings {
