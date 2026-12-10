@@ -6,31 +6,23 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 echo "==> Compiling native Tauri package..."
 cd "${REPO_ROOT}"
-npm run tauri build -- --bundles deb
+# Updater artifacts need the release signing key, and repackaging below would void the signature.
+npm run tauri build -- --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
 DEB_DIR="${REPO_ROOT}/src-tauri/target/release/bundle/deb"
-DEB_FILE=$(find "${DEB_DIR}" -name "*.deb" -type f | head -n 1)
+VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+PACKAGE="openvpn-gui_${VERSION}_$(dpkg --print-architecture)"
+DEB_FILE="${DEB_DIR}/${PACKAGE}.deb"
 
-if [[ -z "${DEB_FILE}" ]]; then
-  echo "Error: No .deb file found in ${DEB_DIR}"
-  exit 1
-fi
-
-echo "==> Injecting Debian scripts into ${DEB_FILE}..."
+# Tauri writes the builder's UID into the .deb archive header, where a UID above 999999
+# (domain accounts) overflows and corrupts the package: rebuild it with dpkg-deb.
+echo "==> Repackaging ${DEB_FILE}..."
 TMP_DIR=$(mktemp -d)
-dpkg-deb -R "${DEB_FILE}" "${TMP_DIR}"
-
-cp "${SCRIPT_DIR}/debian/postinst" "${TMP_DIR}/DEBIAN/postinst"
-cp "${SCRIPT_DIR}/debian/prerm" "${TMP_DIR}/DEBIAN/prerm"
-cp "${SCRIPT_DIR}/debian/postrm" "${TMP_DIR}/DEBIAN/postrm"
-
-chmod 755 "${TMP_DIR}/DEBIAN/postinst"
-chmod 755 "${TMP_DIR}/DEBIAN/prerm"
-chmod 755 "${TMP_DIR}/DEBIAN/postrm"
-
-# Repackage deb over the old one
-dpkg-deb -b "${TMP_DIR}" "${DEB_FILE}"
-
-rm -rf "${TMP_DIR}"
+trap 'rm -rf "${TMP_DIR}"' EXIT
+cp -a "${DEB_DIR}/${PACKAGE}/data/." "${TMP_DIR}/"
+cp -a "${DEB_DIR}/${PACKAGE}/control" "${TMP_DIR}/DEBIAN"
+chmod -R go-w "${TMP_DIR}"
+chmod 755 "${TMP_DIR}"
+dpkg-deb --root-owner-group -b "${TMP_DIR}" "${DEB_FILE}"
 
 echo "==> Done! Final package is ready: ${DEB_FILE}"
