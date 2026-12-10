@@ -7,7 +7,7 @@ import { refreshStatus } from "../sync/status";
 import { byId } from "../lib/dom";
 import { t } from "../i18n";
 
-export async function connect(): Promise<void> {
+async function connect(): Promise<void> {
   if (session.isBusy) {
     return;
   }
@@ -33,23 +33,17 @@ export async function connect(): Promise<void> {
   }
 }
 
-export async function disconnect(): Promise<void> {
+async function disconnect(): Promise<void> {
   if (session.isBusy) {
-    console.info("[openvpn-gui][disconnect] abandon: session deja occupee");
     return;
   }
   try {
     setBusyState(true);
-    console.info("[openvpn-gui][disconnect] invoke vpn_disconnect...");
     const message = await backend.apiVpnDisconnect();
-    console.info("[openvpn-gui][disconnect] invoke OK:", message);
     setFeedback(message);
     session.lastTrafficSample = null;
-    console.info("[openvpn-gui][disconnect] refreshHistory...");
     await refreshHistory();
-    console.info("[openvpn-gui][disconnect] refreshStatus...");
     await refreshStatus();
-    console.info("[openvpn-gui][disconnect] termine");
   } catch (error) {
     console.error("[openvpn-gui][disconnect] erreur:", error);
     setFeedback(String(error), true);
