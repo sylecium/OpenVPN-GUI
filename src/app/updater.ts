@@ -8,7 +8,6 @@ export async function checkForAppUpdate(silent = true): Promise<void> {
   try {
     const update = await check();
     if (update) {
-      console.log(`Update found: ${update.version}`);
       showUpdateUI(update.version);
     } else if (!silent) {
       setFeedback(t("update.upToDate"), false);

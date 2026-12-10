@@ -179,7 +179,7 @@ const DEMO_OVPN_NAMES = [
   "backup-amsterdam-nl.ovpn",
 ];
 
-export function syncContentVisibility(): void {
+function syncContentVisibility(): void {
   const path = byId<HTMLInputElement>("profile-path").value.trim();
   const empty = byId<HTMLElement>("empty-state");
   const content = byId<HTMLElement>("content-view");
@@ -229,7 +229,7 @@ export function syncVpnSidebarFromProfilePath(): void {
   syncProfileStatusIndicator();
 }
 
-export function fillServerSelect(recent: RecentProfile[]): void {
+function fillServerSelect(recent: RecentProfile[]): void {
   const select = byId<HTMLSelectElement>("server-select");
   const previous = byId<HTMLInputElement>("profile-path").value;
   const paths = recent.map((item) => item.path);

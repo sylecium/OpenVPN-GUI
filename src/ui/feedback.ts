@@ -7,7 +7,7 @@ export function setFeedback(message: string, isError = false): void {
   feedback.classList.toggle("error", isError);
 }
 
-export function setWorkspaceBusy(next: boolean): void {
+function setWorkspaceBusy(next: boolean): void {
   const panel = byId<HTMLElement>("main-workspace");
   panel.setAttribute("aria-busy", next ? "true" : "false");
 }

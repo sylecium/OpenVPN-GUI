@@ -8,7 +8,7 @@ import { refreshStatus } from "../sync/status";
 import { session } from "../state/session";
 import { t } from "../i18n";
 
-export async function upsertFromPath(profilePath: string): Promise<void> {
+async function upsertFromPath(profilePath: string): Promise<void> {
   await backend.apiUpsertRecentProfile(profilePath);
   setFeedback(t("feedback.profileSaved"));
   await refreshRecentProfiles();
