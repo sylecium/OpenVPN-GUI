@@ -11,7 +11,6 @@ import { refreshRecentProfiles } from "../sync/profiles";
 import { clearHistoryStorage, refreshHistory } from "../sync/history";
 import { refreshStatus } from "../sync/status";
 import { refreshLogs, clearLogsView, copyLogsToClipboard } from "../sync/logs";
-import { refreshTrafficStats } from "../sync/traffic";
 import { initThemeToggle } from "../ui/theme";
 import { bindSettingsModal, openSettingsModal } from "../ui/settings-modal";
 import { setFeedback } from "../ui/feedback";
@@ -62,10 +61,14 @@ function bindVpnListDelegation(): void {
 export function bootstrapApp(): void {
   initThemeToggle();
 
-  void getVersion().then((v) => {
-    const el = byId<HTMLElement>("app-version");
-    if (el) el.textContent = `v${v}`;
-  });
+  void getVersion()
+    .then((v) => {
+      const el = byId<HTMLElement>("app-version");
+      if (el) el.textContent = `v${v}`;
+    })
+    .catch((err) => {
+      console.error("Cannot read app version:", err);
+    });
 
   byId<HTMLButtonElement>("connect-btn").addEventListener("click", () => {
     void onPowerClick();
@@ -140,7 +143,6 @@ export async function runInitialSync(): Promise<void> {
   if (sett.autoConnect && session.lastKnownStatus === "idle") {
     const last = settings.getLastUsedProfile();
     if (last) {
-      console.log("Auto-connecting to:", last);
       backend.apiVpnConnect(last).catch((err) => {
         console.error("Auto-connect failed:", err);
       });
@@ -175,7 +177,6 @@ export function startIntervals(): void {
       await refreshStatus();
       if (session.lastKnownStatus === "connected") {
         await refreshLogs();
-        await refreshTrafficStats();
       }
       tick();
     }, delay());
