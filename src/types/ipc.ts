@@ -32,6 +32,11 @@ export interface LogsResponse {
   nextCursor: number;
 }
 
+export interface OvpnProfileMeta {
+  protocol: string;
+  cipher: string | null;
+}
+
 export interface VpnIfaceTraffic {
   iface: string;
   rxBytes: number;

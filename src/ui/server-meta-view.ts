@@ -1,6 +1,5 @@
 import * as backend from "../api/backend";
 import { byId } from "../lib/dom";
-import { guessProto } from "../lib/server-meta-logic";
 import { session } from "../state/session";
 import type { VpnStatus } from "../types/ipc";
 
@@ -68,9 +67,13 @@ async function ensureOvpnRemoteHint(profilePath: string): Promise<void> {
   }
 }
 
-export function updateServerMetaForFilename(filename: string): void {
-  byId<HTMLElement>("stat-protocol").textContent = guessProto(filename);
-  byId<HTMLElement>("stat-cipher").textContent = "AES-256-GCM";
+async function showProfileMeta(profilePath: string): Promise<void> {
+  // Profil illisible : les badges restent vides, donc masqués.
+  const meta = await backend.apiOvpnProfileMeta(profilePath).catch(() => null);
+  if (selectedProfilePath() === profilePath.trim()) {
+    byId<HTMLElement>("stat-protocol").textContent = meta?.protocol ?? "";
+    byId<HTMLElement>("stat-cipher").textContent = meta?.cipher ?? "";
+  }
 }
 
 /** Updates protocol/cipher and starts loading remote from .ovpn file. */
@@ -79,14 +82,13 @@ export function refreshServerMetaForProfile(profilePath: string): void {
     resetServerMetaEmpty();
     return;
   }
-  const base = profilePath.split(/[/\\]/).pop() ?? profilePath;
-  updateServerMetaForFilename(base);
+  void showProfileMeta(profilePath);
   refreshStatRemoteDisplay();
 }
 
 export function resetServerMetaEmpty(): void {
-  byId<HTMLElement>("stat-protocol").textContent = "—";
-  byId<HTMLElement>("stat-cipher").textContent = "—";
+  byId<HTMLElement>("stat-protocol").textContent = "";
+  byId<HTMLElement>("stat-cipher").textContent = "";
   byId<HTMLElement>("stat-remote").textContent = "—";
 }
 

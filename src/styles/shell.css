@@ -511,6 +511,26 @@ details.vpn-group[open]>.vpn-group-header .vpn-group-icon {
   white-space: nowrap;
 }
 
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-badge {
+  padding: 2px 10px;
+  background: var(--surface-bg);
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.profile-badge:empty {
+  display: none;
+}
+
 .connect-btn {
   background: var(--accent);
   color: var(--accent-fg);
@@ -563,7 +583,7 @@ details.vpn-group[open]>.vpn-group-header .vpn-group-icon {
 .stats-grid {
   padding: 0 var(--content-inline);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: clamp(12px, 1.5vw, 16px);
   margin-bottom: 24px;
 }

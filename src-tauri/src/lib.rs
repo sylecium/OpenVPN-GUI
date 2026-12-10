@@ -78,9 +78,73 @@ fn ovpn_remote_hint(profile_path: String) -> Result<String, String> {
     parse_ovpn_remote_display(&raw).ok_or_else(|| "no remote directive in file".to_string())
 }
 
+#[derive(Debug, Serialize)]
+struct OvpnProfileMeta {
+    protocol: &'static str,
+    cipher: Option<String>,
+}
+
+/// What the profile declares; the server may still negotiate another cipher.
+#[tauri::command]
+fn ovpn_profile_meta(profile_path: String) -> Result<OvpnProfileMeta, String> {
+    let raw = fs::read_to_string(profile_path.trim())
+        .map_err(|e| format!("cannot read profile: {e}"))?;
+    Ok(OvpnProfileMeta {
+        protocol: parse_ovpn_protocol(&raw),
+        cipher: parse_ovpn_cipher(&raw).map(str::to_string),
+    })
+}
+
+/// Arguments of the first `name` directive that has at least `min_args` of them.
+fn ovpn_directive<'a>(content: &'a str, name: &str, min_args: usize) -> Option<Vec<&'a str>> {
+    content.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        if parts.next()? != name {
+            return None;
+        }
+        let args: Vec<&str> = parts.collect();
+        (args.len() >= min_args).then_some(args)
+    })
+}
+
+/// Preferred entry of `data-ciphers`, else the legacy `cipher` directive.
+fn parse_ovpn_cipher(content: &str) -> Option<&str> {
+    ovpn_directive(content, "data-ciphers", 1)
+        .or_else(|| ovpn_directive(content, "cipher", 1))?[0]
+        .split(':')
+        .next()
+}
+
+/// Protocol of the first `remote` line, else of `proto`, else OpenVPN's default (UDP).
+fn parse_ovpn_protocol(content: &str) -> &'static str {
+    let proto = ovpn_directive(content, "remote", 1)
+        .and_then(|args| args.get(2).copied())
+        .filter(|arg| arg.starts_with("tcp") || arg.starts_with("udp"))
+        .or_else(|| ovpn_directive(content, "proto", 1).map(|args| args[0]));
+    match proto {
+        Some(value) if value.starts_with("tcp") => "TCP",
+        _ => "UDP",
+    }
+}
+
 #[cfg(test)]
 mod ovpn_parse_tests {
-    use super::parse_ovpn_remote_display;
+    use super::{parse_ovpn_cipher, parse_ovpn_protocol, parse_ovpn_remote_display};
+
+    #[test]
+    fn data_ciphers_wins_over_legacy_cipher() {
+        let s = "cipher AES-256-CBC\ndata-ciphers AES-128-GCM:AES-256-GCM\n";
+        assert_eq!(parse_ovpn_cipher(s), Some("AES-128-GCM"));
+        assert_eq!(parse_ovpn_cipher("cipher AES-256-CBC\n"), Some("AES-256-CBC"));
+        assert_eq!(parse_ovpn_cipher("# cipher AES-256-CBC\nclient\n"), None);
+    }
+
+    #[test]
+    fn protocol_comes_from_remote_then_proto_then_default() {
+        assert_eq!(parse_ovpn_protocol("proto udp\nremote host 443 tcp-client\n"), "TCP");
+        assert_eq!(parse_ovpn_protocol("proto tcp\nremote host 443\n"), "TCP");
+        assert_eq!(parse_ovpn_protocol("# proto tcp\nremote host\n"), "UDP");
+    }
 
     #[test]
     fn parses_remote_host_port() {
@@ -243,6 +307,7 @@ pub fn run() {
             vpn_logs,
             vpn_iface_traffic,
             ovpn_remote_hint,
+            ovpn_profile_meta,
             recent_profiles,
             reorder_recent_profiles,
             upsert_recent_profile,

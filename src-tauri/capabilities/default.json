@@ -15,6 +15,7 @@
     "allow-vpn-logs",
     "allow-vpn-iface-traffic",
     "allow-ovpn-remote-hint",
+    "allow-ovpn-profile-meta",
     "allow-recent-profiles",
     "allow-reorder-recent-profiles",
     "allow-upsert-recent-profile",

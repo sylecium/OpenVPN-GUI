@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   HistoryEntry,
   LogsResponse,
+  OvpnProfileMeta,
   RecentProfile,
   StatusResponse,
   VpnIfaceTraffic,
@@ -30,6 +31,11 @@ export async function apiVpnIfaceTraffic(): Promise<VpnIfaceTraffic> {
 /** Première directive `remote` du fichier (host:port, par défaut 1194 si absent). */
 export async function apiOvpnRemoteHint(profilePath: string): Promise<string> {
   return invoke<string>("ovpn_remote_hint", { profilePath });
+}
+
+/** Protocole et chiffrement déclarés par le fichier. */
+export async function apiOvpnProfileMeta(profilePath: string): Promise<OvpnProfileMeta> {
+  return invoke<OvpnProfileMeta>("ovpn_profile_meta", { profilePath });
 }
 
 export async function apiRecentProfiles(): Promise<RecentProfile[]> {
