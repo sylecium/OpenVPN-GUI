@@ -8,25 +8,24 @@ import { refreshStatus } from "../sync/status";
 import { session } from "../state/session";
 import { t } from "../i18n";
 
-async function upsertFromPath(profilePath: string): Promise<void> {
-  await backend.apiUpsertRecentProfile(profilePath);
-  setFeedback(t("feedback.profileSaved"));
-  await refreshRecentProfiles();
-}
-
-export async function applyPickedProfile(selectedPath: string): Promise<void> {
-  byId<HTMLInputElement>("profile-path").value = selectedPath;
-  const select = byId<HTMLSelectElement>("server-select");
-  const exists = [...select.options].some((option) => option.value === selectedPath);
-  if (exists) {
-    select.value = selectedPath;
-  } else {
-    await upsertFromPath(selectedPath);
+/** Saves the files to the list and selects the first one. */
+export async function importProfiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) {
     return;
   }
-  refreshServerMetaForProfile(selectedPath);
-  setFeedback(t("feedback.profileSelected"));
-  syncVpnSidebarFromProfilePath();
+  try {
+    // Sequential: each upsert rewrites the whole catalog file.
+    for (const path of paths) {
+      await backend.apiUpsertRecentProfile(path);
+    }
+    byId<HTMLInputElement>("profile-path").value = paths[0]!;
+    await refreshRecentProfiles();
+    setFeedback(
+      paths.length === 1 ? t("feedback.profileSaved") : t("feedback.profilesSaved") + paths.length,
+    );
+  } catch (error) {
+    setFeedback(String(error), true);
+  }
 }
 
 export async function browseForProfile(): Promise<void> {
@@ -35,13 +34,13 @@ export async function browseForProfile(): Promise<void> {
   }
   try {
     const selected = await open({
-      multiple: false,
+      multiple: true,
       directory: false,
       title: t("dialog.browseTitle"),
       filters: [{ name: "OpenVPN", extensions: ["ovpn", "conf"] }],
     });
-    if (typeof selected === "string") {
-      await applyPickedProfile(selected);
+    if (selected) {
+      await importProfiles(selected);
     }
   } catch (error) {
     setFeedback(String(error), true);

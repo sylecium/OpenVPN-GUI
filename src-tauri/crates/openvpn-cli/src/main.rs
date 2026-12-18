@@ -44,7 +44,7 @@ Usage: openvpn-cli <command> [args]
 
 Commands:
   list
-  add <file>
+  add <file>...
   remove <id>
   rename <id> <new-path>
   label <id> [--name <text>] [--group <text>]
@@ -69,10 +69,18 @@ fn cmd_list(args: Vec<String>) -> Result<(), String> {
 }
 
 fn cmd_add(args: Vec<String>) -> Result<(), String> {
-    let raw = one("add <file>", args)?;
-    let path = canonical_file(&raw)?;
-    store::upsert_recent_profile(path.clone())?;
-    println!("{path}");
+    if args.is_empty() {
+        return Err("usage: openvpn-cli add <file>...".to_string());
+    }
+    // Every file is checked before the first one is saved.
+    let paths = args
+        .iter()
+        .map(|raw| canonical_file(raw))
+        .collect::<Result<Vec<_>, _>>()?;
+    for path in paths {
+        store::upsert_recent_profile(path.clone())?;
+        println!("{path}");
+    }
     Ok(())
 }
 
