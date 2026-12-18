@@ -1,7 +1,9 @@
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Output};
 
 use openvpn_ipc::store::{self, RecentProfile};
 use openvpn_ipc::VpnStatus;
@@ -16,6 +18,7 @@ fn main() -> ExitCode {
     let result = match command.as_str() {
         "list" => cmd_list(rest),
         "add" => cmd_add(rest),
+        "import-gate" => cmd_import_gate(rest),
         "remove" => cmd_remove(rest),
         "rename" => cmd_rename(rest),
         "label" => cmd_label(rest),
@@ -45,6 +48,7 @@ Usage: openvpn-cli <command> [args]
 Commands:
   list
   add <file>...
+  import-gate <workzone> <gate>
   remove <id>
   rename <id> <new-path>
   label <id> [--name <text>] [--group <text>]
@@ -54,6 +58,7 @@ Commands:
 
 <id> is a catalog path, a display name, or a file name.
 An empty --name or --group clears that field.
+import-gate downloads the profile of a LADE VPN gate (needs the lade CLI).
 Profiles are stored in the same catalog as the GUI."
     );
 }
@@ -82,6 +87,72 @@ fn cmd_add(args: Vec<String>) -> Result<(), String> {
         println!("{path}");
     }
     Ok(())
+}
+
+fn cmd_import_gate(args: Vec<String>) -> Result<(), String> {
+    let [workzone, gate] = args.as_slice() else {
+        return Err("usage: openvpn-cli import-gate <workzone> <gate>".to_string());
+    };
+    let dir = store::config_dir()?.join("gates");
+    fs::create_dir_all(&dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+    // The downloaded profiles embed a private key.
+    restrict(&dir, 0o700)?;
+
+    let file = dir.join(gate_file_name(workzone, gate));
+    // Downloaded aside, so a failure keeps the previous profile.
+    let partial = file.with_extension("part");
+    let output = run_lade(
+        &["gate", "vpn", "ovpn", gate, "-w", workzone, "-d"],
+        &partial,
+    )?;
+    if !output.status.success() || !fs::metadata(&partial).is_ok_and(|meta| meta.len() > 0) {
+        let _ = fs::remove_file(&partial);
+        return Err(format!(
+            "lade could not download the gate profile: {}{}",
+            String::from_utf8_lossy(&output.stdout).trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    restrict(&partial, 0o600)?;
+    fs::rename(&partial, &file).map_err(|error| format!("cannot save profile: {error}"))?;
+
+    let path = file
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "profile path is not valid unicode".to_string())?;
+    // A label or group changed by the user survives a new download.
+    let is_new = !store::recent_profiles()?.iter().any(|item| item.path == path);
+    store::upsert_recent_profile(path.clone())?;
+    if is_new {
+        store::set_profile_metadata(path.clone(), Some(gate.clone()), Some(workzone.clone()))?;
+    }
+    println!("{path}");
+    Ok(())
+}
+
+fn gate_file_name(workzone: &str, gate: &str) -> String {
+    let clean = |raw: &str| {
+        raw.trim_matches('/')
+            .replace(|c: char| !c.is_alphanumeric() && c != '-' && c != '.', "-")
+    };
+    format!("{}_{}.ovpn", clean(workzone), clean(gate))
+}
+
+fn restrict(path: &Path, mode: u32) -> Result<(), String> {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+        .map_err(|error| format!("cannot set permissions on {}: {error}", path.display()))
+}
+
+/// Runs the lade CLI from the PATH, or from its usual location outside of it.
+fn run_lade(args: &[&str], destination: &Path) -> Result<Output, String> {
+    for binary in ["lade", "/etc/lade/lade"] {
+        match Command::new(binary).args(args).arg(destination).output() {
+            Ok(output) => return Ok(output),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot run {binary}: {error}")),
+        }
+    }
+    Err("lade CLI not found".to_string())
 }
 
 fn cmd_remove(args: Vec<String>) -> Result<(), String> {
@@ -208,5 +279,16 @@ fn reject_extra(command: &str, args: &[String]) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("usage: openvpn-cli {command}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gate_file_name;
+
+    #[test]
+    fn gate_file_name_stays_inside_the_directory() {
+        assert_eq!(gate_file_name("/pool/scn/wz-01", "gate si_1"), "pool-scn-wz-01_gate-si-1.ovpn");
+        assert!(!gate_file_name("..", "../../x").contains('/'));
     }
 }

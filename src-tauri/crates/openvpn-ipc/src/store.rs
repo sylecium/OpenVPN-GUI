@@ -245,7 +245,7 @@ pub fn resolve_profile<'a>(
     Err(format!("profile not found: {id}"))
 }
 
-fn config_dir() -> Result<PathBuf, String> {
+pub fn config_dir() -> Result<PathBuf, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME is undefined".to_string())?;
     let base = std::env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)

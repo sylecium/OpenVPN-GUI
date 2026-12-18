@@ -108,12 +108,15 @@ npm run daemon:status
 ```bash
 openvpn-cli list
 openvpn-cli add /path/to/profile.ovpn /path/to/other.ovpn
+openvpn-cli import-gate pool/project/wz-01 my-gate
 openvpn-cli label work --name "Office" --group "Work"
 openvpn-cli connect work
 openvpn-cli status
 openvpn-cli disconnect
 openvpn-cli remove work
 ```
+
+`import-gate <workzone> <gate>` downloads the profile of a LADE VPN gate with the `lade` CLI (from the `PATH` or `/etc/lade/lade`), stores it under `~/.config/openvpn-gui/gates/` and groups it by workzone. Run it again to refresh the profile.
 
 `rename <id> <new-path>` renames or moves the `.ovpn` file and updates the catalog. An `<id>` is a catalog path, a display name, or a file name. `connect` on another profile disconnects the current session first.
 
