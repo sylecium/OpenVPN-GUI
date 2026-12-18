@@ -80,10 +80,6 @@ pub fn upsert_recent_profile(profile_path: String) -> Result<(), String> {
             group: None,
         });
     }
-    if current.len() > 20 {
-        current.sort_by(|a, b| b.last_used_unix_ms.cmp(&a.last_used_unix_ms));
-        current.truncate(20);
-    }
     write_json_file(&path, &current)
 }
 

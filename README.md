@@ -107,7 +107,7 @@ npm run daemon:status
 
 ```bash
 openvpn-cli list
-openvpn-cli add /path/to/profile.ovpn
+openvpn-cli add /path/to/profile.ovpn /path/to/other.ovpn
 openvpn-cli label work --name "Office" --group "Work"
 openvpn-cli connect work
 openvpn-cli status
