@@ -252,6 +252,19 @@ fn connect_vpn(
         }
     }
 
+    // Connecting to another profile replaces the current session.
+    let switching = state.lock().is_ok_and(|guard| {
+        guard
+            .active_profile
+            .as_deref()
+            .is_some_and(|active| active != profile_path)
+    });
+    if switching {
+        if let error @ ResponsePayload::Error { .. } = disconnect_vpn(state) {
+            return error;
+        }
+    }
+
     {
         let mut guard = match state.lock() {
             Ok(guard) => guard,

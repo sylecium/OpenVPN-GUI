@@ -3,7 +3,7 @@ import { setFeedback, setBusyState } from "../ui/feedback";
 import * as backend from "../api/backend";
 import { refreshRecentProfiles } from "../sync/profiles";
 import { refreshHistory } from "../sync/history";
-import { refreshStatus } from "../sync/status";
+import { refreshStatus, selectedProfileStatus } from "../sync/status";
 import { byId } from "../lib/dom";
 import { t } from "../i18n";
 
@@ -53,7 +53,8 @@ async function disconnect(): Promise<void> {
 }
 
 export async function onPowerClick(): Promise<void> {
-  if (session.lastKnownStatus === "connected" || session.lastKnownStatus === "connecting") {
+  const status = selectedProfileStatus();
+  if (status === "connected" || status === "connecting") {
     await disconnect();
   } else {
     await connect();

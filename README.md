@@ -115,7 +115,7 @@ openvpn-cli disconnect
 openvpn-cli remove work
 ```
 
-`rename <id> <new-path>` renames or moves the `.ovpn` file and updates the catalog. An `<id>` is a catalog path, a display name, or a file name.
+`rename <id> <new-path>` renames or moves the `.ovpn` file and updates the catalog. An `<id>` is a catalog path, a display name, or a file name. `connect` on another profile disconnects the current session first.
 
 ## Development
 
