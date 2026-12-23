@@ -63,11 +63,16 @@ else
   rm -f "${TAURI_CONF}.bak"
 fi
 
+# ── Update the Freya interface, whose version the packages carry ──────────────
+sed -i "0,/^version = \".*\"/s//version = \"${NEW_VERSION}\"/" ui-freya/Cargo.toml
+cargo update --manifest-path ui-freya/Cargo.toml --workspace
+
 echo "    package.json      → ${NEW_VERSION}"
 echo "    tauri.conf.json   → ${NEW_VERSION}"
+echo "    ui-freya          → ${NEW_VERSION}"
 
 # ── Commit & tag ───────────────────────────────────────────────────────────────
-git add package.json src-tauri/tauri.conf.json
+git add package.json src-tauri/tauri.conf.json ui-freya/Cargo.toml ui-freya/Cargo.lock
 git commit -m "chore(release): v${NEW_VERSION}"
 git tag "v${NEW_VERSION}"
 
