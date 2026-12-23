@@ -2,8 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-23
+
+The interface is rewritten in native Rust with [Freya](https://freyaui.dev). Profiles, history and preferences are kept, and 0.4.x installations are offered this version by the in-app updater.
+
+### Changed
+- **Interface**: it no longer runs in a web view, so WebKitGTK is not needed anymore. The layout, both themes and both languages are unchanged.
+- **Preferences**: theme, language, settings, collapsed folders and the last used profile are imported once from the previous version, then stored in `~/.config/openvpn-gui/settings.json`.
+- **File picker**: it now goes through the desktop portal (`xdg-desktop-portal`), with `zenity` as a fallback.
+- **Package size**: the `.deb` and `.rpm` packages grow from about 3.4 MB to about 9 MB.
+- **Requirements**: the packages require glibc 2.39 or later (Ubuntu 24.04, Debian 13 or equivalent) and refuse to install on older systems.
+- **Accessibility**: screen reader support is weaker than in 0.4.x. Text fields do not expose their content or caret position. Stay on 0.4.4 if you rely on a screen reader.
+
+### Fixed
+- **Profile editor**: "Open in editor" opens the profile instead of showing a permission error.
+
+### Security
+- **TLS**: updated `rustls` to 0.23.49, which closes four security advisories affecting the updater.
 
 ## [0.4.4] - 2026-12-18
 
@@ -59,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.3] - 2026-05-21
 
-### Performance
+### Changed
 - **Aggressive Size Optimizations**:
   - Changed Rust release profile `opt-level` from `s` to `z` (optimise for size).
   - Enabled `"removeUnusedCommands": true` in `tauri.conf.json` to strip unused backend IPC command handlers from the compiled binary.
@@ -73,7 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.1] - 2026-04-30
 
-### Performance
+### Changed
 - **Optimized Log Rendering**: switched from full `textContent` replacement to individual `TextNode` insertion. Prevents expensive string splitting and full layout recalculation for the entire 500-line log buffer on every update.
 - **CSS Layout Isolation**: applied `contain: layout` to the sidebar, stats cards, and terminal. This allows WebKit to isolate rendering updates to specific regions, significantly reducing global layout costs.
 - **GPU-accelerated Status Wave**: removed CPU-bound `box-shadow` animation from the online status indicator. The animation is now 100% GPU-driven using only `transform` and `opacity`.
@@ -82,7 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0] - 2026-04-30
 
-### Performance
+### Changed
 - **Adaptive polling scheduler**: replaced fixed `setInterval` loops with recursive `setTimeout`-based adaptive polling. When VPN is idle: status every 8 s, traffic polling completely suspended. When connecting: status every 1.5 s. When connected: status+logs every 3 s, traffic every 2 s. Reduces JS engine activity and allows WebKitGTK to GC more aggressively.
 - **Local font bundling**: replaced Google Fonts CDN import with `@fontsource/inter` and `@fontsource/jetbrains-mono` (latin subset). Eliminates network requests from the WebKit process and removes the persistent HTTP connection kept open for font loading.
 - **Reduced DOM log buffer**: capped visible log lines at 500 (was 2 500) to reduce `<pre>` node pressure on the WebKit layout engine.
@@ -146,3 +166,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Initial release with profile management, daemon IPC, and traffic statistics.
+
+[Unreleased]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.4.4...v0.5.0
+[0.4.4]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.4.3...v0.4.4
+[0.4.3]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.2.5...v0.3.0
+[0.2.5]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.2.3...v0.2.5
+[0.2.3]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.1.4...v0.2.0
+[0.1.4]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/sylecium/OpenVPN-GUI/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/sylecium/OpenVPN-GUI/releases/tag/v0.1.0
