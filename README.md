@@ -80,7 +80,7 @@ If you prefer to build the application manually, follow these steps:
 Building needs a stable Rust toolchain and, on Debian/Ubuntu:
 
 ```bash
-sudo apt install libfontconfig1-dev libfreetype-dev libegl-dev libgl-dev libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1
+sudo apt install libfontconfig1-dev libfreetype-dev libegl-dev libgl-dev libgles-dev libwayland-dev libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1
 ```
 
 #### Building the packages

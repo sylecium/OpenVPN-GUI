@@ -40,6 +40,8 @@ jobs:
             libfreetype-dev \
             libegl-dev \
             libgl-dev \
+            libgles-dev \
+            libwayland-dev \
             libxkbcommon0 \
             libxkbcommon-x11-0 \
             libxcb-xkb1
