@@ -1,0 +1,37 @@
+[package]
+name = "openvpn-gui"
+version = "0.5.0"
+description = "Native Freya interface for OpenVPN-GUI."
+license = "MIT"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+freya = "=0.6.0-alpha.5"
+futures-channel = "0.3"
+futures-util = "0.3"
+libc = "0.2"
+minisign-verify = "0.2"
+openvpn-ipc = { path = "../src-tauri/crates/openvpn-ipc" }
+# Already pulled in by Freya.
+rfd = "0.18"
+# Bundled: reads the storage of the previous web interface once.
+rusqlite = { version = "0.37", features = ["bundled"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }
+
+# Same release profile as src-tauri/Cargo.toml.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+opt-level = "z"
+
+[workspace]
