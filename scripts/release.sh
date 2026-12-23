@@ -71,8 +71,15 @@ echo "    package.json      → ${NEW_VERSION}"
 echo "    tauri.conf.json   → ${NEW_VERSION}"
 echo "    ui-freya          → ${NEW_VERSION}"
 
+# ── Date the changelog entry, which becomes the release notes ─────────────────
+if ! grep -q "^## \[${NEW_VERSION}\]" CHANGELOG.md; then
+  sed -i "s/^## \[Unreleased\]$/&\n\n## [${NEW_VERSION}] - $(date +%F)/" CHANGELOG.md
+  sed -i "s|^\[Unreleased\]: \(.*\)/compare/v\(.*\)\.\.\.HEAD$|[Unreleased]: \1/compare/v${NEW_VERSION}...HEAD\n[${NEW_VERSION}]: \1/compare/v\2...v${NEW_VERSION}|" CHANGELOG.md
+fi
+bash scripts/changelog-notes.sh "${NEW_VERSION}" >/dev/null
+
 # ── Commit & tag ───────────────────────────────────────────────────────────────
-git add package.json src-tauri/tauri.conf.json ui-freya/Cargo.toml ui-freya/Cargo.lock
+git add CHANGELOG.md package.json src-tauri/tauri.conf.json ui-freya/Cargo.toml ui-freya/Cargo.lock
 git commit -m "chore(release): v${NEW_VERSION}"
 git tag "v${NEW_VERSION}"
 

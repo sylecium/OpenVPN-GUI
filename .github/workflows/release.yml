@@ -25,6 +25,13 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      # Fails before the build when the version has no changelog entry.
+      - name: Extract the release notes
+        run: |
+          bash scripts/changelog-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          printf '\n**Full changelog**: %s/%s/blob/%s/CHANGELOG.md\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> "$RUNNER_TEMP/notes.md"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -74,12 +81,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           bash packaging/sign-release.sh ui-freya/target/packages "$VERSION" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
+            "$(cat "$RUNNER_TEMP/notes.md")"
 
       - name: Upload to a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" \
-            --draft --title "OpenVPN-GUI $GITHUB_REF_NAME" --notes "See the assets below for the latest version."
+            --draft --title "OpenVPN-GUI $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$GITHUB_REF_NAME" ui-freya/target/packages/* --clobber
