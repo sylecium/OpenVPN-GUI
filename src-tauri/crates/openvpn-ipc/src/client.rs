@@ -1,12 +1,24 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::{Command, RequestEnvelope, ResponseEnvelope, ResponsePayload, DEFAULT_SOCKET_PATH};
 
+static SOCKET_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Points the client at another daemon socket, for tests. Only the first call counts.
+pub fn set_socket_path(path: PathBuf) {
+    let _ = SOCKET_PATH.set(path);
+}
+
 pub fn send_command(command: Command) -> Result<ResponsePayload, String> {
-    let mut stream = UnixStream::connect(DEFAULT_SOCKET_PATH)
+    let path = SOCKET_PATH
+        .get()
+        .map_or(Path::new(DEFAULT_SOCKET_PATH), PathBuf::as_path);
+    let mut stream = UnixStream::connect(path)
         .map_err(|error| format!("cannot connect daemon socket: {error}"))?;
 
     let _ = stream.set_read_timeout(Some(Duration::from_secs(45)));
