@@ -1,0 +1,12 @@
+[package]
+name = "updater-harness"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { version = "=2.12.7", features = ["test"] }
+tauri-plugin-updater = "=2.14.1"
+serde_json = "1"
+
+[workspace]

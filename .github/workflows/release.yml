@@ -9,22 +9,42 @@ jobs:
   release:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    # The glibc of this image is the oldest one the packages run on: moving to a newer
+    # image drops the distributions below it.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Check the version of the tag
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' ui-freya/Cargo.toml | head -1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match ui-freya $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Fails before the build when the version has no changelog entry.
+      - name: Extract the release notes
+        run: |
+          bash scripts/changelog-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          printf '\n**Full changelog**: %s/%s/blob/%s/CHANGELOG.md\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> "$RUNNER_TEMP/notes.md"
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            openvpn \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            libghc-zlib-dev \
-            libssl-dev
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libegl-dev \
+            libgl-dev \
+            libgles-dev \
+            libwayland-dev \
+            libxkbcommon0 \
+            libxkbcommon-x11-0 \
+            libxcb-xkb1
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -42,28 +62,35 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
+            ui-freya/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Install Frontend dependencies
+      # Only for `tauri signer`, which signs the packages.
+      - name: Install the signing tool
         run: npm ci --ignore-scripts
 
-      - name: Build and Release
-        uses: tauri-apps/tauri-action@v1
+      - name: Install cargo-generate-rpm
+        run: cargo install cargo-generate-rpm --version 0.21.1 --locked
+
+      - name: Build packages
+        run: |
+          rm -rf ui-freya/target/packages
+          bash packaging/build-freya.sh
+
+      - name: Sign packages and write latest.json
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: v__VERSION__
-          releaseName: "OpenVPN-GUI v__VERSION__"
-          releaseBody: "See the assets below for the latest version."
-          releaseDraft: true
-          prerelease: false
-          args: --bundles deb,rpm
+        run: |
+          bash packaging/sign-release.sh ui-freya/target/packages "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
+            "$(cat "$RUNNER_TEMP/notes.md")"
 
-      - name: Fix updater download URLs
+      - name: Upload to a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: python3 scripts/fix-updater-manifest.py
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" \
+            --draft --title "OpenVPN-GUI $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "$GITHUB_REF_NAME" ui-freya/target/packages/* --clobber
