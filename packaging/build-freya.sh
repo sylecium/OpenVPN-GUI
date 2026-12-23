@@ -55,6 +55,10 @@ for lib in libxkbcommon.so.0:libxkbcommon0 libxcb-xkb.so.1:libxcb-xkb1 libxkbcom
   install -Dm644 "/usr/share/doc/$package/copyright" "$R/usr/share/doc/openvpn-gui/copyright.$package"
 done
 
+# Oldest glibc able to load what is shipped: without it an update would install, then not start.
+GLIBC="$(grep -aohr 'GLIBC_[0-9][0-9.]*' "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib" | cut -d_ -f2 | sort -uV | tail -1)"
+[[ -n "$GLIBC" ]] || { echo "Error: no glibc version found in the binaries." >&2; exit 1; }
+
 mkdir -p "$OUT"
 # The marker tells the updater which package to fetch.
 BUNDLE="$R/usr/share/openvpn-gui/bundle-type"
@@ -91,6 +95,7 @@ D
     libwayland-egl dbus-libs; do
     echo "\"$requirement\" = \"*\""
   done
+  echo "glibc = \">= $GLIBC\""
 } > "$WORK/rpm/Cargo.toml"
 (cd "$WORK/rpm" && "$RPM_TOOL" -o "$OUT/openvpn-gui-$VERSION-1.x86_64.rpm")
 
@@ -98,6 +103,7 @@ echo deb > "$BUNDLE"
 mkdir -p "$R/DEBIAN"
 install -m755 "$ROOT"/packaging/debian/{postinst,prerm,postrm} "$R/DEBIAN/"
 (cd "$R" && find usr etc -type f | sort | xargs -d '\n' md5sum > DEBIAN/md5sums)
+# glibc is a Pre-Depends: `dpkg -i`, used by the updater, then leaves the installed version untouched.
 # Every library below already comes with the GTK stack of the 0.4.4 package.
 cat > "$R/DEBIAN/control" <<D
 Package: openvpn-gui
@@ -105,7 +111,8 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: OpenVPN-GUI contributors
 Installed-Size: $(du -sk --exclude=DEBIAN "$R" | cut -f1)
-Depends: openvpn, network-manager-openvpn, libc6, libstdc++6, libgcc-s1, libfontconfig1, libfreetype6, libegl1, libgl1, libx11-6, libx11-xcb1, libxcb1, libxi6, libxrender1, libxfixes3, libxkbcommon0, libwayland-client0, libwayland-egl1, libdbus-1-3
+Pre-Depends: libc6 (>= $GLIBC)
+Depends: openvpn, network-manager-openvpn, libstdc++6, libgcc-s1, libfontconfig1, libfreetype6, libegl1, libgl1, libx11-6, libx11-xcb1, libxcb1, libxi6, libxrender1, libxfixes3, libxkbcommon0, libwayland-client0, libwayland-egl1, libdbus-1-3
 Recommends: libxkbcommon-x11-0, xdg-desktop-portal
 Priority: optional
 Description: OpenVPN profile UI
